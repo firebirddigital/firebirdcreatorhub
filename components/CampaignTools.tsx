@@ -31,7 +31,6 @@ export function CampaignTools({
   const [adding, setAdding] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [message, setMessage] = useState<{ text: string; error?: boolean; at: "actions" | "box" }>();
-  const [copied, setCopied] = useState(false);
 
   const links = extractLinks(url);
 
@@ -96,24 +95,13 @@ export function CampaignTools({
     router.refresh();
   }
 
-  async function copyShare() {
-    if (!shareUrl) return;
-    await navigator.clipboard.writeText(shareUrl);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
-  }
-
   return (
     <div className="space-y-3.5">
       <div role="group" aria-label="Campaign actions" className="flex flex-wrap items-center gap-2.5">
         <button onClick={refresh} disabled={sample || refreshing} className="btn">
           {refreshing ? "Refreshing stats" : "Refresh stats now"}
         </button>
-        {shareUrl ? (
-          <button onClick={copyShare} className="btn">
-            {copied ? "Share link copied" : "Copy partner share link"}
-          </button>
-        ) : (
+        {!shareUrl && (
           <span className="text-xs text-muted">Tick “Partner link on” in Edit campaign to get a partner link.</span>
         )}
         <a href={`/campaigns/${campaignId}/report`} className="btn">

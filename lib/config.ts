@@ -112,6 +112,8 @@ export const SNAPSHOT_FIELDS = {
 
 /** The Airtable form partners use to request a campaign (saves to the operations base). */
 export const REQUEST_FORM_URL = "https://airtable.com/applP9sX2S8LkcG8O/pagOSm0gYzYVr4vHx/form";
+/** Content Seeding dashboards link here instead, so seeding requests come in through their own form. */
+export const SEEDING_REQUEST_FORM_URL = "https://airtable.com/applP9sX2S8LkcG8O/pagejhzvGqwc0hjkh/form";
 
 export function isSampleMode() {
   return !process.env.AIRTABLE_TOKEN || !process.env.AIRTABLE_BASE_ID;

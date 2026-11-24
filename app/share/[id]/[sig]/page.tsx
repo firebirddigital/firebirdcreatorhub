@@ -9,7 +9,7 @@ import { LiveBody, LiveHero } from "@/components/CampaignDashboard";
 import { Logo } from "@/components/Logo";
 import { isValidShare } from "@/lib/auth";
 import { signDraftUrls } from "@/lib/files";
-import { isSampleMode, REQUEST_FORM_URL } from "@/lib/config";
+import { isSampleMode, REQUEST_FORM_URL, SEEDING_REQUEST_FORM_URL } from "@/lib/config";
 import { campaignStage, getAssignments, getCampaign, getCampaignView, getDrafts } from "@/lib/data";
 import { partnerAssignment, partnerCampaign, partnerCreator, partnerView, reviewerName } from "@/lib/partner-view";
 import { getStreams } from "@/lib/streams";
@@ -97,7 +97,7 @@ export default async function SharePage({
       {/* Brand rule: the red logo anchors the top-left with clear space around it. */}
       <header className="mb-6 flex flex-wrap items-center justify-between gap-6 py-2">
         <Logo />
-        <a href={REQUEST_FORM_URL} target="_blank" rel="noreferrer" className="btn btn-primary">
+        <a href={isSeeding(campaign) ? SEEDING_REQUEST_FORM_URL : REQUEST_FORM_URL} target="_blank" rel="noreferrer" className="btn btn-primary">
           Request a campaign
         </a>
       </header>

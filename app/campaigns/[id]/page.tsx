@@ -5,6 +5,7 @@ import { CampaignEditor } from "@/components/campaign/CampaignEditor";
 import { CampaignShell, parseTab } from "@/components/campaign/Shell";
 import { CampaignBriefButton } from "@/components/campaign/CampaignBriefButton";
 import { RosterTools } from "@/components/campaign/TeamControls";
+import { ShareLinkButton } from "@/components/campaign/ShareLinkButton";
 import { TeamDraftForm, type PickerCreator } from "@/components/campaign/TeamDraftForm";
 import { LiveBody, LiveHero } from "@/components/CampaignDashboard";
 import { CampaignSwitch } from "@/components/campaign/CampaignSwitch";
@@ -174,12 +175,15 @@ export default async function CampaignPage({
       <CampaignShell campaign={campaign} tab={tab} current={current} basePath={`/campaigns/${id}`}
         hero={hero}
         edit={
-          <CampaignEditor
-            campaign={campaign}
-            stage={current}
-            sample={sample}
-            engagementToPartners={settings.showEngagementToPartners}
-          />
+          <div className="flex flex-wrap items-center justify-end gap-2">
+            {shareUrl && <ShareLinkButton url={shareUrl} />}
+            <CampaignEditor
+              campaign={campaign}
+              stage={current}
+              sample={sample}
+              engagementToPartners={settings.showEngagementToPartners}
+            />
+          </div>
         }
         actions={<CampaignBriefButton key={campaign.briefUrl ?? ""} url={campaign.briefUrl} campaignId={sample ? undefined : campaign.id} />}
       >

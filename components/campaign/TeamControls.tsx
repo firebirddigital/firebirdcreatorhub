@@ -643,9 +643,7 @@ export function RosterTools({
             Move campaign to {nextStage === "drafts" ? "Drafts" : "Live"}
           </button>
         )}
-        {shareUrl ? (
-          <CopyButton text={shareUrl} label="Copy partner share link" copiedLabel="Share link copied" variant="button" />
-        ) : (
+        {!shareUrl && (
           <span className="text-sm text-muted">Tick “Partner link on” in Edit campaign to get a partner link.</span>
         )}
       </div>
