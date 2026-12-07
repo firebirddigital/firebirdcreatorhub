@@ -30,6 +30,7 @@ import type {
   Campaign,
   CampaignView,
   Creator,
+  CreatorKind,
   CreatorPerformance,
   Draft,
   DraftStatus,
@@ -428,6 +429,28 @@ function benchmarkOf(posts: (Post & { creator?: Creator })[]): Benchmark | undef
 }
 
 /** Every creator's results across all campaigns (live posts only), keyed by creator ID. Team only. */
+/**
+ * Splits creators into Content Seeding and creator-campaign creators, from every campaign they've been on (roster or
+ * live posts). A "Content Seeding" tag also puts someone in seeding, for creators lined up before their first one.
+ */
+export async function getCreatorKinds(): Promise<Record<string, CreatorKind>> {
+  const [creators, campaigns, assignments, posts] = await Promise.all([getCreators(), getCampaigns(), getAllAssignments(), getPosts()]);
+  const seedingCampaign = new Map(campaigns.map((c) => [c.id, isSeeding(c)]));
+  const out: Record<string, CreatorKind> = {};
+  const mark = (creatorId?: string, campaignId?: string) => {
+    if (!creatorId || !campaignId || !seedingCampaign.has(campaignId)) return;
+    const k = (out[creatorId] ??= { seeding: false, regular: false });
+    if (seedingCampaign.get(campaignId)) k.seeding = true;
+    else k.regular = true;
+  };
+  assignments.forEach((a) => mark(a.creatorId, a.campaignId));
+  posts.forEach((p) => mark(p.creatorId, p.campaignId));
+  creators.forEach((c) => {
+    if (c.tags.some((t) => t.trim().toLowerCase() === "content seeding")) (out[c.id] ??= { seeding: false, regular: false }).seeding = true;
+  });
+  return out;
+}
+
 export async function getTrackRecords(): Promise<Record<string, TrackRecord>> {
   const [creators, posts] = await Promise.all([getCreators(), getPosts()]);
   const byId = new Map(creators.map((c) => [c.id, c]));

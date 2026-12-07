@@ -5,15 +5,16 @@ import { PageHead } from "@/components/nest/Rail";
 import { isSampleMode } from "@/lib/config";
 import { CopyButton } from "@/components/campaign/TeamControls";
 import { rosterSignature } from "@/lib/auth";
-import { getCreators, getTrackRecords } from "@/lib/data";
+import { getCreatorKinds, getCreators, getTrackRecords } from "@/lib/data";
 import { siteOrigin } from "@/lib/origin";
 
 export const revalidate = 300;
 
 export default async function CreatorsPage() {
-  const [creators, trackRecords, origin, sig, ratesSig] = await Promise.all([
+  const [creators, trackRecords, kinds, origin, sig, ratesSig] = await Promise.all([
     getCreators(),
     getTrackRecords(),
+    getCreatorKinds(),
     siteOrigin(),
     rosterSignature(),
     rosterSignature({ rates: true }),
@@ -37,11 +38,12 @@ export default async function CreatorsPage() {
         rates; send that one only to partners you&apos;re happy to show pricing to.
       </p>
       <p className="max-w-prose text-sm text-secondary">
-        Every influencer we work with, tagged and filterable. Tag creators right here: click + Tag on a row, or tick
+        Every influencer we work with, tagged and filterable. Content Seeding holds anyone who&apos;s been on a seeding
+        campaign or is tagged “Content Seeding”; everyone else is under Creator campaigns. Tag creators right here: click + Tag on a row, or tick
         several and add a tag to all of them. Click any creator to open their profile and edit their rate, email,
         notes and the rest.
       </p>
-      <CreatorBrowser creators={creators} trackRecords={trackRecords} editable={!isSampleMode()} />
+      <CreatorBrowser creators={creators} trackRecords={trackRecords} kinds={kinds} editable={!isSampleMode()} />
     </TeamShell>
   );
 }

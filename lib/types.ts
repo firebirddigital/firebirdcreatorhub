@@ -209,6 +209,12 @@ export interface CreatorPerformance {
 }
 
 /** A creator's results across every campaign they've posted in. Team only. */
+/** Which kinds of campaign a creator has been on. Seeding also counts a "Content Seeding" tag. */
+export interface CreatorKind {
+  seeding: boolean;
+  regular: boolean;
+}
+
 export interface TrackRecord {
   campaigns: number;
   posts: number;

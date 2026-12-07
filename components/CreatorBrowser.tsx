@@ -4,12 +4,14 @@ import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { compact, CPM_OPTIONS, creatorCpm, money, pct, timeAgo } from "@/lib/format";
 import { pullStatsInBatches } from "@/lib/pull-stats";
-import type { Creator, TrackRecord } from "@/lib/types";
+import type { Creator, CreatorKind, TrackRecord } from "@/lib/types";
 import { trackRecordRatio, trackRecordText } from "./TrackRecordLine";
 import { CreatorProfile } from "./CreatorProfile";
 
 type PlatformFilter = "any" | "instagram" | "tiktok";
 const COLLAPSE_KEY = "creators.filtersCollapsed";
+const SEGMENT_KEY = "creators.segment";
+type Segment = "regular" | "seeding";
 type Sort = "reach" | "recent" | "avgViews" | "engagement" | "track" | "stale" | "name" | "rate" | "cpm";
 type View = "cards" | "table";
 
@@ -60,11 +62,14 @@ async function saveTags(updates: { id: string; tags: string[] }[]) {
 export function CreatorBrowser({
   creators: initial,
   trackRecords = {},
+  kinds,
   editable,
   audience = "team",
 }: {
   creators: Creator[];
   trackRecords?: Record<string, TrackRecord>;
+  /** Team only: splits the list into creator-campaign and Content Seeding creators. */
+  kinds?: Record<string, CreatorKind>;
   editable: boolean;
   /** "partner" is the shareable roster link: no rates, track records, downloads or editing. */
   audience?: "team" | "partner";
@@ -79,6 +84,31 @@ export function CreatorBrowser({
   const creators = useMemo(
     () => initial.map((c) => (tagEdits[c.id] ? { ...c, tags: tagEdits[c.id] } : c)),
     [initial, tagEdits],
+  );
+
+  // Creator campaigns or Content Seeding. Someone on neither yet counts as a creator-campaign creator; someone on
+  // both shows in both. Remembered per browser.
+  const [segment, setSegment] = useState<Segment>("regular");
+  useEffect(() => {
+    try {
+      if (localStorage.getItem(SEGMENT_KEY) === "seeding") setSegment("seeding");
+    } catch {}
+  }, []);
+  const chooseSegment = (s: Segment) => {
+    setSegment(s);
+    setSelected([]);
+    try {
+      localStorage.setItem(SEGMENT_KEY, s);
+    } catch {}
+  };
+  const inSegment = (c: Creator, s: Segment) => {
+    const k = kinds?.[c.id];
+    return s === "seeding" ? Boolean(k?.seeding) : !k?.seeding || k.regular;
+  };
+  const pool = useMemo(
+    () => (kinds ? creators.filter((c) => inSegment(c, segment)) : creators),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [creators, kinds, segment],
   );
 
   const [view, setView] = useState<View>("table");
@@ -116,19 +146,19 @@ export function CreatorBrowser({
 
   const allTags = useMemo(() => {
     const counts = new Map<string, number>();
-    creators.forEach((c) => c.tags.forEach((t) => counts.set(t, (counts.get(t) ?? 0) + 1)));
+    pool.forEach((c) => c.tags.forEach((t) => counts.set(t, (counts.get(t) ?? 0) + 1)));
     return [...counts.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
-  }, [creators]);
-  const untaggedCount = creators.filter((c) => !c.tags.length).length;
+  }, [pool]);
+  const untaggedCount = pool.filter((c) => !c.tags.length).length;
 
   const locations = useMemo(
-    () => [...new Set(creators.map((c) => c.location).filter((l): l is string => Boolean(l)))].sort(),
-    [creators],
+    () => [...new Set(pool.map((c) => c.location).filter((l): l is string => Boolean(l)))].sort(),
+    [pool],
   );
 
   const shown = useMemo(() => {
     const q = query.trim().toLowerCase().replace(/^@/, "");
-    return creators
+    return pool
       .filter((c) => {
         if (untaggedOnly && c.tags.length) return false;
         if (tags.length && !(matchAll ? tags.every((t) => c.tags.includes(t)) : tags.some((t) => c.tags.includes(t))))
@@ -166,7 +196,7 @@ export function CreatorBrowser({
                   ? (a.statsUpdated ?? "").localeCompare(b.statsUpdated ?? "")
                   : reach(b, platform) - reach(a, platform),
       );
-  }, [creators, query, tags, matchAll, untaggedOnly, platform, minReach, minAvgViews, maxRate, maxCpm, location, addedWithin, sort, trackRecords]);
+  }, [pool, query, tags, matchAll, untaggedOnly, platform, minReach, minAvgViews, maxRate, maxCpm, location, addedWithin, sort, trackRecords]);
 
   const toggleTag = (t: string) => {
     setUntaggedOnly(false);
@@ -245,6 +275,16 @@ export function CreatorBrowser({
 
   return (
     <div className="mt-3.5">
+      {kinds && (
+        <div role="group" aria-label="Which creators" className="seg mb-3.5">
+          {(["regular", "seeding"] as const).map((s) => (
+            <button key={s} type="button" onClick={() => chooseSegment(s)} aria-pressed={segment === s}>
+              {s === "regular" ? "Creator campaigns" : "Content Seeding"}{" "}
+              <span className="tabular-nums opacity-70">{creators.filter((c) => inSegment(c, s)).length}</span>
+            </button>
+          ))}
+        </div>
+      )}
       <section aria-label="Filter creators" className="card md:sticky md:top-0 z-10">
         <div className={`filter-row${filtersCollapsed ? " is-collapsed" : ""}`}>
           <label className="min-w-0 flex-1">
@@ -405,7 +445,7 @@ export function CreatorBrowser({
         <div>
           <p className="tile-value mb-0 text-[22px]">
             {shown.length}{" "}
-            <span className="font-sans text-sm font-normal tracking-normal text-muted">of {creators.length} creators</span>
+            <span className="font-sans text-sm font-normal tracking-normal text-muted">of {pool.length} creators</span>
           </p>
           {team && <StatsFreshness creators={creators} />}
         </div>
