@@ -1,4 +1,5 @@
-import { NextResponse } from "next/server";
+import { touchCampaign } from "@/lib/campaign-activity";
+import { after, NextResponse } from "next/server";
 import { revalidateTag } from "next/cache";
 import { deleteRecords, updateRecords } from "@/lib/airtable";
 import { isSampleMode, POST_FIELDS as PF, TABLES } from "@/lib/config";
@@ -12,6 +13,7 @@ const MAX = 200;
 export async function DELETE(req: Request, { params }: { params: Promise<{ id: string }> }) {
   if (isSampleMode()) return NextResponse.json({ error: "Connect Airtable to delete posts." }, { status: 400 });
   const { id } = await params;
+  after(() => touchCampaign(id));
   const { postIds } = (await req.json().catch(() => ({}))) as { postIds?: unknown };
   const wanted = new Set((Array.isArray(postIds) ? postIds : []).filter((x): x is string => typeof x === "string"));
   if (!wanted.size) return NextResponse.json({ error: "Pick at least one post." }, { status: 400 });
@@ -34,6 +36,7 @@ export async function DELETE(req: Request, { params }: { params: Promise<{ id: s
 export async function PATCH(req: Request, { params }: { params: Promise<{ id: string }> }) {
   if (isSampleMode()) return NextResponse.json({ error: "Connect Airtable to edit posts." }, { status: 400 });
   const { id } = await params;
+  after(() => touchCampaign(id));
   const body = (await req.json().catch(() => ({}))) as { postId?: string; creatorId?: string | null; postedAt?: string | null };
   const post = (await getPosts({ fresh: true })).find((p) => p.id === body.postId && p.campaignId === id);
   if (!post) return NextResponse.json({ error: "That post isn't on this campaign." }, { status: 404 });

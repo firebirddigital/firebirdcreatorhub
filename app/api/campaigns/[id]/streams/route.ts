@@ -1,4 +1,5 @@
-import { NextResponse } from "next/server";
+import { touchCampaign } from "@/lib/campaign-activity";
+import { after, NextResponse } from "next/server";
 import { getCampaign } from "@/lib/data";
 import { mergeStreams, removeStreams, setStreamsSharing } from "@/lib/streams";
 
@@ -7,6 +8,7 @@ const MAX_DAYS = 3000;
 // Team only (middleware). Saves daily streams parsed from a Spotify for Artists CSV.
 export async function POST(req: Request, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
+  after(() => touchCampaign(id));
   if (!(await getCampaign(id))) return NextResponse.json({ error: "Campaign not found." }, { status: 404 });
   const body = (await req.json().catch(() => ({}))) as { days?: unknown; song?: unknown };
   const days = (Array.isArray(body.days) ? body.days : [])
@@ -27,6 +29,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
 // Switch whether partners see the streams on the share link and wrap report.
 export async function PATCH(req: Request, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
+  after(() => touchCampaign(id));
   const { shareWithPartner } = (await req.json().catch(() => ({}))) as { shareWithPartner?: unknown };
   if (typeof shareWithPartner !== "boolean") return NextResponse.json({ error: "Say whether to share." }, { status: 400 });
   try {
@@ -40,6 +43,7 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
 // Remove the saved streams so a corrected file can be uploaded fresh.
 export async function DELETE(_req: Request, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
+  after(() => touchCampaign(id));
   await removeStreams(id);
   return NextResponse.json({ ok: true });
 }

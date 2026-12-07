@@ -338,6 +338,9 @@ export async function acceptAsNewCampaign(
  */
 export async function importNewRequests(opts: { force?: boolean } = {}): Promise<{ created: { requestId: string; campaignId: string; name: string }[] }> {
   if (isSampleMode() || !directBase()) return { created: [] };
+  // Only the hosted hub auto-creates campaigns. A local copy has its own, older request history and would make
+  // duplicates in Airtable of requests the live hub already handled. (Render sets RENDER on its servers.)
+  if (!process.env.RENDER && process.env.REQUEST_AUTO_IMPORT !== "1") return { created: [] };
   const ledger = await readLedger();
   if (!opts.force && ledger.lastImportAt && Date.now() - new Date(ledger.lastImportAt).getTime() < 120_000) return { created: [] };
   await updateLedger((l) => {

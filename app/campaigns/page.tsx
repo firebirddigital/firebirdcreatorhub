@@ -7,6 +7,9 @@ import { PageHead, SegLinks } from "@/components/nest/Rail";
 import { RequestsInbox } from "@/components/RequestsInbox";
 import { ManualCampaign } from "@/components/campaign/CampaignEditor";
 import { CampaignRowMenu } from "@/components/campaign/CampaignRowMenu";
+import { FolderRowMenu } from "@/components/campaign/FolderRowMenu";
+import { folderSignature, shareSignature } from "@/lib/auth";
+import { siteOrigin } from "@/lib/origin";
 import { NewFolderButton } from "@/components/campaign/NewFolderButton";
 import { StatusTag } from "@/components/StatusTag";
 import { isSampleMode, REQUEST_FORM_URL } from "@/lib/config";
@@ -31,14 +34,26 @@ export default async function CampaignsPage({
 }: {
   searchParams: Promise<{ type?: string; q?: string; partner?: string; status?: string; artist?: string; sort?: string }>;
 }) {
-  const [all, sp, inbox, analytics, folders, manualArtists] = await Promise.all([
+  const [all, sp, inbox, analytics, folders, manualArtists, origin] = await Promise.all([
     getCampaignSummaries(),
     searchParams,
     getRequests(),
     getAnalytics(),
     getFolders(),
     getManualArtists(),
+    siteOrigin(),
   ]);
+  // Partner links for the ⋯ menus: campaigns with their link switched on, and every folder.
+  const shareUrls = new Map(
+    await Promise.all(
+      all
+        .filter((s) => s.campaign.sharingEnabled)
+        .map(async (s) => [s.campaign.id, `${origin}/share/${s.campaign.id}/${await shareSignature(s.campaign.id)}`] as const),
+    ),
+  );
+  const folderUrls = new Map(
+    await Promise.all(folders.map(async (f) => [f.id, `${origin}/share/folder/${f.id}/${await folderSignature(f.id)}`] as const)),
+  );
   const tab = TABS.find((t) => t.key === sp.type) ?? TABS[0];
 
   // Partners and roster artists per campaign, through the campaign's artist (IP DB Roster).
@@ -77,7 +92,6 @@ export default async function CampaignsPage({
   const count = (t: (typeof TABS)[number]) =>
     t.type ? matches.filter((s) => campaignType(s.campaign) === t.type).length : folders.length;
   const typeFieldMissing = !isSampleMode() && all.length > 0 && all.every((s) => !s.campaign.type);
-  const editedFieldMissing = !isSampleMode() && all.length > 0 && all.every((s) => !s.campaign.updatedAt);
 
   const folderRefs = folders.map(({ id, name, campaignIds }) => ({ id, name, campaignIds }));
   const keep = (extra: Record<string, string>) =>
@@ -132,7 +146,7 @@ export default async function CampaignsPage({
           <div className="flex flex-wrap items-center justify-between gap-3">
             <p className="max-w-prose text-sm text-secondary">
               Group Influencer and Content Seeding campaigns together and share the whole folder with one link. Add
-              campaigns from the ⋯ menu on any campaign, or from inside a folder.
+              campaigns from the ⋯ menu on any campaign, or from inside a folder. The ⋯ menu on a folder copies its partner link or deletes it.
             </p>
             <NewFolderButton />
           </div>
@@ -145,10 +159,10 @@ export default async function CampaignsPage({
                   .map((id) => all.find((s) => s.campaign.id === id))
                   .filter((s): s is (typeof all)[number] => Boolean(s));
                 return (
-                  <li key={f.id} className="border-b border-line last:border-b-0">
+                  <li key={f.id} className="flex items-center gap-2 border-b border-line pr-2 last:border-b-0">
                     <Link
                       href={`/campaigns/folders/${f.id}`}
-                      className="group grid grid-cols-[1fr_auto] items-center gap-x-6 rounded-control px-2 py-4 transition-colors hover:bg-wash-neutral"
+                      className="group grid min-w-0 flex-1 grid-cols-[1fr_auto] items-center gap-x-6 rounded-control px-2 py-4 transition-colors hover:bg-wash-neutral"
                     >
                       <div className="min-w-0">
                         <h2 className="font-display text-[15px] font-bold tracking-[0.02em] group-hover:text-fb-red transition-colors">
@@ -167,6 +181,7 @@ export default async function CampaignsPage({
                         <p className="text-xs text-muted">Updated {timeAgo(f.updatedAt)}</p>
                       </div>
                     </Link>
+                    <FolderRowMenu folder={{ id: f.id, name: f.name }} shareUrl={folderUrls.get(f.id)!} />
                   </li>
                 );
               })}
@@ -185,13 +200,6 @@ export default async function CampaignsPage({
               Airtable to set it per campaign from Edit campaign.
             </p>
           )}
-          {editedFieldMissing && !sortByCreated && (
-            <p className="banner max-w-prose">
-              Sorting by date created for now. Add a <strong>Last modified time</strong> field called{" "}
-              <strong>Last Modified</strong> to the Campaigns table in Airtable to sort by recently edited.
-            </p>
-          )}
-
           {summaries.length === 0 ? (
             <p className="empty">
               {artistKey && !words.length && !partnerKey && !status
@@ -247,6 +255,7 @@ export default async function CampaignsPage({
                   <CampaignRowMenu
                     campaign={{ id: campaign.id, name: campaign.name, status: campaign.status }}
                     folders={folderRefs}
+                    shareUrl={shareUrls.get(campaign.id)}
                   />
                 </li>
               ))}

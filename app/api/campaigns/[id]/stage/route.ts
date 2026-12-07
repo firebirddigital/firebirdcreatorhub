@@ -1,3 +1,4 @@
+import { touchCampaign } from "@/lib/campaign-activity";
 import { after, NextResponse } from "next/server";
 import { revalidateTag } from "next/cache";
 import { isSampleMode } from "@/lib/config";
@@ -12,6 +13,7 @@ const STAGES: Stage[] = ["creators", "drafts", "live"];
 export async function POST(req: Request, { params }: { params: Promise<{ id: string }> }) {
   if (isSampleMode()) return NextResponse.json({ error: "Connect Airtable to change stages." }, { status: 400 });
   const { id } = await params;
+  after(() => touchCampaign(id));
   const { stage } = (await req.json().catch(() => ({}))) as { stage?: string };
   const s = STAGES.find((x) => x === stage);
   if (!s) return NextResponse.json({ error: "Unknown stage." }, { status: 400 });

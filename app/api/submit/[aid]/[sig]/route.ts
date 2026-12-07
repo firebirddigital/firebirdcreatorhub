@@ -1,3 +1,4 @@
+import { touchCampaign } from "@/lib/campaign-activity";
 import { after, NextResponse } from "next/server";
 import { revalidateTag } from "next/cache";
 import { isValidSubmit } from "@/lib/auth";
@@ -41,6 +42,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ aid: st
 
   const { version } = await createDraft(assignment, saved, caption);
   revalidateTag("airtable");
+  after(() => touchCampaign(assignment.campaignId));
   const origin = await siteOrigin();
   after(() => notifyDraftSubmitted({ origin, campaignId: assignment.campaignId, assignmentId: assignment.id, version }).catch(() => undefined));
   // A creator who has never had stats pulled gets them now, so the team sees their median views and CPM.

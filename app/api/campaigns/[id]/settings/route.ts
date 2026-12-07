@@ -1,4 +1,5 @@
-import { NextResponse } from "next/server";
+import { touchCampaign } from "@/lib/campaign-activity";
+import { after, NextResponse } from "next/server";
 import { getCampaign } from "@/lib/data";
 import { type CampaignSettings, updateCampaignSettings } from "@/lib/campaign-settings";
 
@@ -7,6 +8,7 @@ const SWITCHES = ["showCurrentCpm", "showEngagementToPartners"] as const satisfi
 // Team only (middleware). Per-campaign display switches, e.g. hiding current CPM everywhere.
 export async function PATCH(req: Request, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
+  after(() => touchCampaign(id));
   if (!(await getCampaign(id))) return NextResponse.json({ error: "Campaign not found." }, { status: 404 });
   const body = ((await req.json().catch(() => ({}))) ?? {}) as Record<string, unknown>;
   const change: Partial<CampaignSettings> = {};

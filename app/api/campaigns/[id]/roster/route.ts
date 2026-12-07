@@ -1,3 +1,4 @@
+import { touchCampaign } from "@/lib/campaign-activity";
 import { after, NextResponse } from "next/server";
 import { revalidateTag } from "next/cache";
 import { isSampleMode } from "@/lib/config";
@@ -23,6 +24,7 @@ const sampleBlock = () => NextResponse.json({ error: "Connect Airtable to change
 export async function POST(req: Request, { params }: { params: Promise<{ id: string }> }) {
   if (isSampleMode()) return sampleBlock();
   const { id } = await params;
+  after(() => touchCampaign(id));
   // Check the campaign first so a new creator isn't saved for a campaign that doesn't exist.
   if (!(await getCampaign(id))) return NextResponse.json({ error: "Campaign not found." }, { status: 404 });
   const body = (await req.json().catch(() => ({}))) as {
@@ -115,6 +117,7 @@ const STATUSES = ASSIGNMENT_STATUSES;
 export async function PATCH(req: Request, { params }: { params: Promise<{ id: string }> }) {
   if (isSampleMode()) return sampleBlock();
   const { id } = await params;
+  after(() => touchCampaign(id));
   const body = (await req.json().catch(() => ({}))) as {
     assignmentId?: string;
     status?: string;
@@ -145,6 +148,7 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
 export async function DELETE(req: Request, { params }: { params: Promise<{ id: string }> }) {
   if (isSampleMode()) return sampleBlock();
   const { id } = await params;
+  after(() => touchCampaign(id));
   const { assignmentIds } = (await req.json().catch(() => ({}))) as { assignmentIds?: unknown };
   const ids = (Array.isArray(assignmentIds) ? assignmentIds : []).filter((x): x is string => typeof x === "string");
   if (!ids.length) return NextResponse.json({ error: "Pick at least one creator." }, { status: 400 });

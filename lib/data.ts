@@ -22,6 +22,7 @@ import {
 } from "./sample-data";
 import { getCampaignSettings, getSavedTypes } from "./campaign-settings";
 import { getEngagement } from "./creator-engagement";
+import { getCampaignActivity } from "./campaign-activity";
 import type {
   TrackRecord,
   Benchmark,
@@ -72,7 +73,7 @@ export async function getCreators(opts: { fresh?: boolean } = {}): Promise<Creat
 
 export async function getCampaigns(opts: { fresh?: boolean } = {}): Promise<Campaign[]> {
   if (isSampleMode()) return sampleCampaigns;
-  const [rows, savedTypes] = await Promise.all([listAll(TABLES.campaigns, {}, opts), getSavedTypes()]);
+  const [rows, savedTypes, activity] = await Promise.all([listAll(TABLES.campaigns, {}, opts), getSavedTypes(), getCampaignActivity()]);
   return rows.map((r) => ({
     id: r.id,
     name: str(r.fields[CF.name]) ?? "Untitled campaign",
@@ -88,7 +89,7 @@ export async function getCampaigns(opts: { fresh?: boolean } = {}): Promise<Camp
     brief: str(r.fields[CF.brief]),
     briefUrl: str(r.fields[CF.briefUrl]),
     createdAt: r.createdTime,
-    updatedAt: str(r.fields[CF.lastModified]),
+    updatedAt: latest(str(r.fields[CF.lastModified]), activity[r.id]),
     showRates: r.fields[CF.showRates] === true,
     type: CAMPAIGN_TYPES.find((t) => t.toLowerCase() === str(r.fields[CF.type])?.toLowerCase()) ?? savedTypes[r.id],
     partnerContacts: str(r.fields[CF.partnerContacts]),
@@ -279,13 +280,21 @@ export function sumStats(items: Stats[]): Stats {
 /** When a campaign was last edited: the Last Modified field, or when it was created. */
 export const lastEdited = (c: Campaign) => c.updatedAt ?? c.createdAt;
 
+/** The later of some ISO times, ignoring blanks. */
+export function latest(...times: (string | undefined)[]): string | undefined {
+  return times.filter((t): t is string => Boolean(t)).sort().at(-1);
+}
+
 export async function getCampaignSummaries() {
   const [campaigns, posts] = await Promise.all([getCampaigns(), getPosts()]);
   return campaigns
     .map((campaign) => {
       const cp = posts.filter((p) => p.campaignId === campaign.id && p.status === "Live");
       const totals = sumStats(cp);
-      return { campaign, totals, posts: cp.length, engagementRate: engagementRate(totals) };
+      // Edits made before the hub tracked them: a creator's post going live counts as the campaign moving.
+      const posted = latest(...cp.map((p) => p.postedAt));
+      const updatedAt = latest(campaign.updatedAt, posted && posted > campaign.createdAt ? posted : undefined);
+      return { campaign: { ...campaign, updatedAt }, totals, posts: cp.length, engagementRate: engagementRate(totals) };
     })
     .sort((a, b) => lastEdited(b.campaign).localeCompare(lastEdited(a.campaign)));
 }

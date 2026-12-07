@@ -7,15 +7,19 @@ import { CAMPAIGN_STATUSES, type CampaignStatus } from "@/lib/types";
 type View = "main" | "folders" | "status" | "delete";
 
 /**
- * The ⋯ button at the end of a campaign row: add to a folder, set the status, or delete the campaign.
+ * The ⋯ button at the end of a campaign row: copy the partner link, add to a folder, set the status, or delete
+ * the campaign.
  * Team only.
  */
 export function CampaignRowMenu({
   campaign,
   folders,
+  shareUrl,
 }: {
   campaign: { id: string; name: string; status: CampaignStatus };
   folders: { id: string; name: string; campaignIds: string[] }[];
+  /** The partner link, when it's switched on. */
+  shareUrl?: string;
 }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
@@ -23,6 +27,7 @@ export function CampaignRowMenu({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
   const [newFolder, setNewFolder] = useState("");
+  const [copied, setCopied] = useState(false);
   const box = useRef<HTMLDivElement>(null);
 
   const close = () => {
@@ -30,7 +35,15 @@ export function CampaignRowMenu({
     setView("main");
     setError(undefined);
     setNewFolder("");
+    setCopied(false);
   };
+
+  async function copyLink() {
+    if (!shareUrl) return;
+    await navigator.clipboard.writeText(shareUrl);
+    setCopied(true);
+    setTimeout(close, 1200);
+  }
 
   useEffect(() => {
     if (!open) return;
@@ -89,6 +102,16 @@ export function CampaignRowMenu({
         <div role="menu" className="export-menu row-menu">
           {view === "main" && (
             <>
+              <button
+                role="menuitem"
+                type="button"
+                onClick={copyLink}
+                disabled={!shareUrl}
+                title={shareUrl ? undefined : "Turn the partner link on in Edit campaign first."}
+              >
+                {copied ? "Link copied" : shareUrl ? "Copy partner link" : "Partner link is off"}
+                {copied && <span aria-hidden className="text-fb-red">✓</span>}
+              </button>
               <button role="menuitem" type="button" onClick={() => setView("folders")}>
                 Add to folder <span aria-hidden>›</span>
               </button>

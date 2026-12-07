@@ -1,3 +1,4 @@
+import { touchCampaign } from "@/lib/campaign-activity";
 import { after, NextResponse } from "next/server";
 import { revalidateTag } from "next/cache";
 import { deleteRecords } from "@/lib/airtable";
@@ -20,6 +21,7 @@ export const maxDuration = 300;
 export async function POST(req: Request, { params }: { params: Promise<{ id: string }> }) {
   if (isSampleMode()) return NextResponse.json({ error: "Connect Airtable to add drafts." }, { status: 400 });
   const { id } = await params;
+  after(() => touchCampaign(id));
   if (!(await getCampaign(id))) return NextResponse.json({ error: "Campaign not found." }, { status: 404 });
 
   const body = (await req.json().catch(() => ({}))) as {
@@ -81,6 +83,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
 export async function DELETE(req: Request, { params }: { params: Promise<{ id: string }> }) {
   if (isSampleMode()) return NextResponse.json({ error: "Connect Airtable to delete drafts." }, { status: 400 });
   const { id } = await params;
+  after(() => touchCampaign(id));
   const one = new URL(req.url).searchParams.get("draft");
   const body = one ? {} : ((await req.json().catch(() => ({}))) as { draftIds?: unknown });
   const wanted = new Set(one ? [one] : (Array.isArray(body.draftIds) ? body.draftIds : []).filter((x): x is string => typeof x === "string"));
@@ -114,6 +117,7 @@ export async function DELETE(req: Request, { params }: { params: Promise<{ id: s
 export async function PATCH(req: Request, { params }: { params: Promise<{ id: string }> }) {
   if (isSampleMode()) return NextResponse.json({ error: "Connect Airtable to review drafts." }, { status: 400 });
   const { id } = await params;
+  after(() => touchCampaign(id));
   const body = (await req.json().catch(() => ({}))) as { draftId?: string; decision?: string; comment?: string; onBehalfOf?: string };
   const decision = body.decision === "approve" || body.decision === "changes" ? body.decision : undefined;
   if (!decision || !body.draftId) return NextResponse.json({ error: "Something was missing. Try again." }, { status: 400 });

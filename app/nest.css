@@ -1116,3 +1116,19 @@ dialog.sheet::backdrop { background: rgba(0, 0, 5, 0.45); backdrop-filter: blur(
   .rail-toggle, .sidenav-foot { display: none !important; }
 }
 }
+
+/*
+ * Press feedback: every button, side-bar tab and segmented tab dips slightly while it's pressed, so a click
+ * always shows it landed. Turned off for people who ask their system for reduced motion.
+ */
+button, .btn, .nav-item, .seg button, .seg > a, .seg-link, .tabs > a, [role='menuitem'] {
+  transition-property: background, border-color, color, box-shadow, transform;
+  transition-duration: 0.15s, 0.15s, 0.15s, 0.15s, 0.1s;
+}
+button:not(:disabled):active, .btn:not(:disabled):active, .nav-item:active, .seg > a:active, .seg-link:active, .tabs > a:active {
+  transform: scale(0.95);
+}
+.export-menu button:not(:disabled):active { transform: scale(0.98); }
+@media (prefers-reduced-motion: reduce) {
+  button:active, .btn:active, .nav-item:active, .seg > a:active, .seg-link:active, .tabs > a:active { transform: none; }
+}

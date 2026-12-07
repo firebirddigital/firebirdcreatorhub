@@ -1,3 +1,4 @@
+import { touchCampaign } from "@/lib/campaign-activity";
 import { after, NextResponse } from "next/server";
 import { revalidateTag } from "next/cache";
 import { isValidShare } from "@/lib/auth";
@@ -13,6 +14,7 @@ const DECISIONS: Decision[] = ["approve", "changes", "decline"];
 // re-checks the signature, that sharing is on, and that the record belongs to this campaign.
 export async function POST(req: Request, { params }: { params: Promise<{ id: string; sig: string }> }) {
   const { id, sig } = await params;
+  after(() => touchCampaign(id));
   if (!(await isValidShare(id, sig))) return NextResponse.json({ error: "This link isn't valid." }, { status: 404 });
   if (isSampleMode()) {
     return NextResponse.json({ error: "This is a sample campaign, so approvals aren't saved." }, { status: 400 });
