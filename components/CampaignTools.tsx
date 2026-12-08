@@ -102,7 +102,7 @@ export function CampaignTools({
           {refreshing ? "Refreshing stats" : "Refresh stats now"}
         </button>
         {!shareUrl && (
-          <span className="text-xs text-muted">Tick “Partner link on” in Edit campaign to get a partner link.</span>
+          <span className="text-xs text-muted">The partner link is off. The red Partner share link button at the top switches it on.</span>
         )}
         <a href={`/campaigns/${campaignId}/report`} className="btn">
           Wrap report

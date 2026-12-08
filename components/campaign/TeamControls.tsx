@@ -644,7 +644,7 @@ export function RosterTools({
           </button>
         )}
         {!shareUrl && (
-          <span className="text-sm text-muted">Tick “Partner link on” in Edit campaign to get a partner link.</span>
+          <span className="text-sm text-muted">The partner link is off. The red Partner share link button at the top switches it on.</span>
         )}
       </div>
       {message && message.at === "actions" && (

@@ -44,9 +44,9 @@ export default async function CampaignPage({
   // Content Seeding has no Creators or Drafts phase: always the Live tab.
   const tab = isSeeding(campaign) ? "live" : (parseTab(sp.tab) ?? current);
   const origin = await siteOrigin();
-  const shareUrl = campaign.sharingEnabled
-    ? `${origin}/share/${campaign.id}/${await shareSignature(campaign.id)}`
-    : undefined;
+  // The partner link always exists; it only opens for partners while "Partner link on" is ticked.
+  const partnerUrl = `${origin}/share/${campaign.id}/${await shareSignature(campaign.id)}`;
+  const shareUrl = campaign.sharingEnabled ? partnerUrl : undefined;
 
   const uploadUrlsFor = async (roster: Assignment[]) =>
     Object.fromEntries(
@@ -176,7 +176,7 @@ export default async function CampaignPage({
         hero={hero}
         edit={
           <div className="flex flex-wrap items-center justify-end gap-2">
-            {shareUrl && <ShareLinkButton url={shareUrl} />}
+            <ShareLinkButton url={partnerUrl} on={campaign.sharingEnabled} campaignId={campaign.id} sample={sample} />
             <CampaignEditor
               campaign={campaign}
               stage={current}
