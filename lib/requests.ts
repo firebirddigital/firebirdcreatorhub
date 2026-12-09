@@ -14,7 +14,8 @@ import { CAMPAIGN_FIELDS as CF, isSampleMode, TABLES } from "./config";
 import { getCampaign, getCampaigns } from "./data";
 import { readLedger, updateLedger, type RequestLedger } from "./request-ledger";
 import { getSavedTypes, saveCampaignType } from "./campaign-settings";
-import type { CampaignType } from "./types";
+import type { Campaign, CampaignType } from "./types";
+import { findDuplicates } from "./duplicates";
 
 export type RequestSource = "influencer" | "seeding";
 export type HubStatus = "New" | "Accepted" | "Dismissed";
@@ -250,6 +251,11 @@ export function briefText(r: CampaignRequest): string {
 }
 
 /** Song name from a project name like "'Fly Baby' Fashion Edit" → Fly Baby. */
+/** Campaigns that already look like the one this request would create. */
+export function requestDuplicates(r: CampaignRequest, campaigns: Campaign[]): Campaign[] {
+  return findDuplicates({ name: r.name, artist: r.artist, song: songFromName(r.name), type: REQUEST_SOURCES[r.source].type }, campaigns);
+}
+
 export const songFromName = (name: string) => name.match(/["'“‘]([^"'”’]{2,60})["'”’]/)?.[1]?.trim();
 
 async function writeHub(request: CampaignRequest, fields: Record<string, unknown>, auto = false) {
@@ -360,15 +366,16 @@ export async function importNewRequests(opts: { force?: boolean } = {}): Promise
       }
     }
   }
-  const existing = new Set(campaigns.map((c) => `${c.name.trim().toLowerCase()}|${c.artist.trim().toLowerCase()}`));
+  const known = [...campaigns];
   const created: { requestId: string; campaignId: string; name: string }[] = [];
   for (const r of requests.filter((x) => x.hubStatus === "New" && x.createdTime >= ledger.startedAt)) {
     // Re-check just before creating, in case another visit got here first.
     if ((await readLedger()).entries[r.id]) continue;
-    const key = `${r.name.slice(0, 120).trim().toLowerCase()}|${r.artist.slice(0, 120).trim().toLowerCase()}`;
-    if (existing.has(key)) continue;
+    // A campaign that looks like this one already exists: leave the request in the inbox for the team to add
+    // to it, rather than make a second dashboard.
+    if (requestDuplicates(r, known).length) continue;
     const { campaignId } = await acceptAsNewCampaign(r, { auto: true });
-    existing.add(key);
+    known.push({ id: campaignId, name: r.name, artist: r.artist, song: songFromName(r.name), type: REQUEST_SOURCES[r.source].type } as Campaign);
     created.push({ requestId: r.id, campaignId, name: r.name });
   }
   return { created };

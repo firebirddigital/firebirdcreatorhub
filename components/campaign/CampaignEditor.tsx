@@ -1,6 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
+import { DuplicateNotice, type DuplicateMatch } from "./DuplicateNotice";
 import { useEffect, useRef, useState } from "react";
 import { CAMPAIGN_STATUSES, CAMPAIGN_TYPES, campaignType, type Campaign, type CampaignStatus, type CampaignType, type Stage } from "@/lib/types";
 
@@ -309,16 +310,24 @@ export function ManualCampaign({ sample, type }: { sample: boolean; type?: Campa
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
 
-  async function create(e: React.FormEvent) {
-    e.preventDefault();
+  const [dupes, setDupes] = useState<{ message: string; matches: DuplicateMatch[] }>();
+
+  async function create(e?: React.FormEvent, force = false) {
+    e?.preventDefault();
     setBusy(true);
     setError(undefined);
+    setDupes(undefined);
     const res = await fetch(`/api/campaigns`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(toPayload(f)),
+      body: JSON.stringify({ ...toPayload(f), ...(force ? { force: true } : {}) }),
     });
-    const data = (await res.json().catch(() => ({}))) as { error?: string; id?: string };
+    const data = (await res.json().catch(() => ({}))) as { error?: string; id?: string; duplicates?: DuplicateMatch[] };
+    if (res.status === 409 && data.duplicates?.length) {
+      setBusy(false);
+      setDupes({ message: data.error ?? "This campaign looks like it already exists.", matches: data.duplicates });
+      return;
+    }
     if (!res.ok || !data.id) {
       setBusy(false);
       setError(data.error ?? "Couldn't create the campaign. Try again.");
@@ -358,6 +367,7 @@ export function ManualCampaign({ sample, type }: { sample: boolean; type?: Campa
           {error}
         </p>
       )}
+      {dupes && <DuplicateNotice matches={dupes.matches} message={dupes.message} busy={busy} onCreateAnyway={() => create(undefined, true)} />}
       <div className="flex items-center gap-2.5 border-t border-line pt-4">
         <button
           disabled={busy}

@@ -1,6 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
+import { DuplicateNotice, type DuplicateMatch } from "./campaign/DuplicateNotice";
 import { useMemo, useState } from "react";
 import { money, shortDate } from "@/lib/format";
 import type { CampaignRequest, HubStatus } from "@/lib/requests";
@@ -88,17 +89,31 @@ function RequestCard({ request: r, campaigns, sample }: { request: CampaignReque
   const sameArtist = campaigns.filter((c) => r.artist && c.artist.toLowerCase().includes(r.artist.toLowerCase()));
   const [linkTo, setLinkTo] = useState(sameArtist[0]?.id ?? "");
 
-  async function act(action: "create" | "link" | "dismiss" | "reopen") {
+  const [dupes, setDupes] = useState<{ message: string; matches: DuplicateMatch[] }>();
+
+  async function act(action: "create" | "link" | "dismiss" | "reopen", opts: { force?: boolean; campaignId?: string } = {}) {
     setBusy(action);
     setError(undefined);
     setNote(undefined);
+    setDupes(undefined);
     const res = await fetch(`/api/requests/${r.id}`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ action, campaignId: action === "link" ? linkTo : undefined }),
+      body: JSON.stringify({ action, campaignId: action === "link" ? (opts.campaignId ?? linkTo) : undefined, force: opts.force }),
     });
-    const data = (await res.json().catch(() => ({}))) as { error?: string; campaignId?: string; contactsSaved?: boolean; filled?: string[] };
+    const data = (await res.json().catch(() => ({}))) as {
+      error?: string;
+      campaignId?: string;
+      contactsSaved?: boolean;
+      filled?: string[];
+      duplicates?: DuplicateMatch[];
+    };
     setBusy(undefined);
+    if (res.status === 409 && data.duplicates?.length) {
+      setLinkTo(data.duplicates[0].id);
+      setDupes({ message: data.error ?? "This campaign looks like it already exists.", matches: data.duplicates });
+      return;
+    }
     if (!res.ok) {
       setError(data.error ?? "That didn't work. Try again.");
       return;
@@ -207,6 +222,25 @@ function RequestCard({ request: r, campaigns, sample }: { request: CampaignReque
         )}
       </div>
       {sample && <p className="mt-2 text-xs text-muted">Sample request. Actions turn on once Airtable is connected.</p>}
+      {dupes && (
+        <div className="mt-3">
+          <DuplicateNotice
+            matches={dupes.matches}
+            message={dupes.message}
+            busy={Boolean(busy)}
+            onCreateAnyway={() => act("create", { force: true })}
+          >
+            <button
+              type="button"
+              onClick={() => act("link", { campaignId: dupes.matches[0].id })}
+              disabled={Boolean(busy)}
+              className="btn btn-sm btn-primary"
+            >
+              Add this request to {dupes.matches[0].name}
+            </button>
+          </DuplicateNotice>
+        </div>
+      )}
       {note && <p className="mt-2 text-sm font-bold">{note}</p>}
       {error && (
         <p role="alert" className="mt-2 text-sm font-bold text-fb-red">

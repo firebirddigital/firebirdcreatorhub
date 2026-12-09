@@ -10,14 +10,17 @@ import {
   getRequest,
   reopenRequest,
   RequestSetupError,
+  requestDuplicates,
 } from "@/lib/requests";
+import { getCampaigns } from "@/lib/data";
+import { duplicateResponse } from "@/lib/duplicates";
 
 // Team only (middleware). Acts on a synced campaign request: create a campaign from it, add it to
 // an existing campaign, dismiss it, or put it back to New.
 export async function POST(req: Request, { params }: { params: Promise<{ id: string }> }) {
   if (isSampleMode()) return NextResponse.json({ error: "Connect Airtable to act on requests." }, { status: 400 });
   const { id } = await params;
-  const body = (await req.json().catch(() => ({}))) as { action?: string; campaignId?: string };
+  const body = (await req.json().catch(() => ({}))) as { action?: string; campaignId?: string; force?: boolean };
   const request = await getRequest(id);
   if (!request) return NextResponse.json({ error: "That request isn't in the synced tables any more." }, { status: 404 });
 
@@ -25,6 +28,9 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     const origin = await siteOrigin();
     if (body.action === "create") {
       if (request.hubStatus === "Accepted") return NextResponse.json({ error: "This request was already accepted." }, { status: 409 });
+      // One dashboard per campaign: if it looks like it already exists, say so unless the team insists.
+      const dupes = body.force ? [] : requestDuplicates(request, await getCampaigns({ fresh: true }));
+      if (dupes.length) return NextResponse.json(duplicateResponse(dupes), { status: 409 });
       const { campaignId, contactsSaved } = await acceptAsNewCampaign(request);
       after(() => syncRequestStatus(request, "accepted", `${origin}/campaigns/${campaignId}`));
       revalidateTag("airtable");
