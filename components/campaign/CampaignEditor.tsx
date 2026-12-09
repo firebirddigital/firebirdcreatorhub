@@ -44,7 +44,7 @@ const toPayload = ({ showEngagementToPartners: _eng, ...f }: FormState) => ({
   budget: f.budget ? Number(f.budget) : null,
 });
 
-function Fields({ f, set }: { f: FormState; set: (patch: Partial<FormState>) => void }) {
+function Fields({ f, set, formType }: { f: FormState; set: (patch: Partial<FormState>) => void; formType?: CampaignType }) {
   const input = "field";
   // Content Seeding is Live only and always shared, so its stage and partner link aren't choices.
   const seeding = f.type === "Content Seeding";
@@ -52,6 +52,12 @@ function Fields({ f, set }: { f: FormState; set: (patch: Partial<FormState>) => 
     <div className="grid gap-x-5 gap-y-4 md:grid-cols-2">
       <fieldset className="md:col-span-2">
         <legend className="field-label">Type</legend>
+        {formType ? (
+          <p className="text-sm">
+            <span className="font-bold">{formType}.</span>{" "}
+            <span className="text-secondary">Set by the {formType} request form it came from, so it can&apos;t be changed.</span>
+          </p>
+        ) : (
         <div className="seg flex-wrap">
           {CAMPAIGN_TYPES.map((t) => (
             <label
@@ -72,6 +78,7 @@ function Fields({ f, set }: { f: FormState; set: (patch: Partial<FormState>) => 
             </label>
           ))}
         </div>
+        )}
       </fieldset>
       <label className="md:col-span-2">
         <span className="field-label">Campaign name</span>
@@ -274,7 +281,7 @@ export function CampaignEditor({
               </button>
             </div>
             <div className="space-y-4 p-5 max-sm:p-4">
-              <Fields f={f} set={(p) => setF((cur) => ({ ...cur, ...p }))} />
+              <Fields f={f} set={(p) => setF((cur) => ({ ...cur, ...p }))} formType={campaign.formType} />
               {sample && <p className="text-xs text-muted">Editing turns on once Airtable is connected.</p>}
               {error && (
                 <p role="alert" className="text-sm font-bold text-fb-red">

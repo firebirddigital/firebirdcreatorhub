@@ -20,7 +20,7 @@ import {
   samplePosts,
   sampleSnapshots,
 } from "./sample-data";
-import { getCampaignSettings, getSavedTypes } from "./campaign-settings";
+import { getCampaignSettings, getFormTypes, getSavedTypes } from "./campaign-settings";
 import { getEngagement } from "./creator-engagement";
 import { getCampaignActivity } from "./campaign-activity";
 import type {
@@ -73,7 +73,12 @@ export async function getCreators(opts: { fresh?: boolean } = {}): Promise<Creat
 
 export async function getCampaigns(opts: { fresh?: boolean } = {}): Promise<Campaign[]> {
   if (isSampleMode()) return sampleCampaigns;
-  const [rows, savedTypes, activity] = await Promise.all([listAll(TABLES.campaigns, {}, opts), getSavedTypes(), getCampaignActivity()]);
+  const [rows, savedTypes, activity, formTypes] = await Promise.all([
+    listAll(TABLES.campaigns, {}, opts),
+    getSavedTypes(),
+    getCampaignActivity(),
+    getFormTypes(),
+  ]);
   return rows.map((r) => ({
     id: r.id,
     name: str(r.fields[CF.name]) ?? "Untitled campaign",
@@ -91,7 +96,9 @@ export async function getCampaigns(opts: { fresh?: boolean } = {}): Promise<Camp
     createdAt: r.createdTime,
     updatedAt: latest(str(r.fields[CF.lastModified]), activity[r.id]),
     showRates: r.fields[CF.showRates] === true,
-    type: CAMPAIGN_TYPES.find((t) => t.toLowerCase() === str(r.fields[CF.type])?.toLowerCase()) ?? savedTypes[r.id],
+    // A campaign from a request form is always that form's type.
+    type: formTypes[r.id] ?? CAMPAIGN_TYPES.find((t) => t.toLowerCase() === str(r.fields[CF.type])?.toLowerCase()) ?? savedTypes[r.id],
+    formType: formTypes[r.id],
     partnerContacts: str(r.fields[CF.partnerContacts]),
   }))
     // Content Seeding campaigns always have their partner link on.

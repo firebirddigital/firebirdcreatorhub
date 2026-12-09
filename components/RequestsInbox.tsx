@@ -5,11 +5,12 @@ import { DuplicateNotice, type DuplicateMatch } from "./campaign/DuplicateNotice
 import { useMemo, useState } from "react";
 import { money, shortDate } from "@/lib/format";
 import type { CampaignRequest, HubStatus } from "@/lib/requests";
+import type { CampaignType } from "@/lib/types";
 
 const BUTTON = "btn btn-sm";
 const BUTTON_PRIMARY = "btn btn-primary btn-sm";
 
-type CampaignOption = { id: string; name: string; artist: string };
+type CampaignOption = { id: string; name: string; artist: string; type: CampaignType };
 
 /**
  * Requests from the operations base's two forms (synced into this base). The team creates a campaign
@@ -80,7 +81,10 @@ export function RequestsInbox({
   );
 }
 
-function RequestCard({ request: r, campaigns, sample }: { request: CampaignRequest; campaigns: CampaignOption[]; sample: boolean }) {
+function RequestCard({ request: r, campaigns: all, sample }: { request: CampaignRequest; campaigns: CampaignOption[]; sample: boolean }) {
+  // A request only goes on a campaign of its own form's type.
+  const formType: CampaignType = r.source === "influencer" ? "Influencer" : "Content Seeding";
+  const campaigns = all.filter((c) => c.type === formType);
   const router = useRouter();
   const [busy, setBusy] = useState<string>();
   const [error, setError] = useState<string>();
@@ -189,7 +193,7 @@ function RequestCard({ request: r, campaigns, sample }: { request: CampaignReque
                 disabled={sample || Boolean(busy)}
                 className="field w-auto max-w-64 min-h-[30px] py-1 text-[13px]"
               >
-                <option value="">Add to existing…</option>
+                <option value="">Add to existing {formType === "Influencer" ? "Influencer" : "Content Seeding"} campaign…</option>
                 {[...sameArtist, ...campaigns.filter((c) => !sameArtist.includes(c))].map((c) => (
                   <option key={c.id} value={c.id}>
                     {c.name}
@@ -212,7 +216,7 @@ function RequestCard({ request: r, campaigns, sample }: { request: CampaignReque
         {r.hubStatus === "Accepted" &&
           r.hubCampaignIds.map((id) => (
             <a key={id} href={`/campaigns/${id}`} className={BUTTON}>
-              Open {campaigns.find((c) => c.id === id)?.name ?? "campaign"}
+              Open {all.find((c) => c.id === id)?.name ?? "campaign"}
             </a>
           ))}
         {r.hubStatus === "Dismissed" && (

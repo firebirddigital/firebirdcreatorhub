@@ -42,3 +42,17 @@ export async function getSavedTypes(): Promise<Record<string, CampaignType>> {
 export async function saveCampaignType(campaignId: string, type: CampaignType) {
   await writeJson(TYPES, { ...(await getSavedTypes()), [campaignId]: type });
 }
+
+// Campaigns that came from a request form, and which form: Influencer form → Influencer, Content Seeding form →
+// Content Seeding. This always wins over any other type and can't be changed by hand, so a campaign is only ever
+// on the tab of the form it came from.
+const FORM_TYPES = "campaign-form-types.json";
+
+export async function getFormTypes(): Promise<Record<string, CampaignType>> {
+  return (await readJson<Record<string, CampaignType>>(FORM_TYPES).catch(() => undefined)) ?? {};
+}
+
+export async function saveFormTypes(change: Record<string, CampaignType>) {
+  if (!Object.keys(change).length) return;
+  await writeJson(FORM_TYPES, { ...(await getFormTypes()), ...change });
+}

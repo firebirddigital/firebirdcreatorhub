@@ -126,6 +126,7 @@ export default async function CampaignsPage({
           id: campaign.id,
           name: campaign.name,
           artist: campaign.artist,
+          type: campaignType(campaign),
         }))}
       />
 

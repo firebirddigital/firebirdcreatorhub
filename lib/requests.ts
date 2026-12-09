@@ -13,8 +13,8 @@ import { createRecords, listAll, num, updateRecords, type AirtableRecord, type O
 import { CAMPAIGN_FIELDS as CF, isSampleMode, TABLES } from "./config";
 import { getCampaign, getCampaigns } from "./data";
 import { readLedger, updateLedger, type RequestLedger } from "./request-ledger";
-import { getSavedTypes, saveCampaignType } from "./campaign-settings";
-import type { Campaign, CampaignType } from "./types";
+import { getSavedTypes, saveCampaignType, saveFormTypes } from "./campaign-settings";
+import { campaignType, type Campaign, type CampaignType } from "./types";
 import { findDuplicates } from "./duplicates";
 
 export type RequestSource = "influencer" | "seeding";
@@ -253,7 +253,11 @@ export function briefText(r: CampaignRequest): string {
 /** Song name from a project name like "'Fly Baby' Fashion Edit" → Fly Baby. */
 /** Campaigns that already look like the one this request would create. */
 export function requestDuplicates(r: CampaignRequest, campaigns: Campaign[]): Campaign[] {
-  return findDuplicates({ name: r.name, artist: r.artist, song: songFromName(r.name), type: REQUEST_SOURCES[r.source].type }, campaigns);
+  const type = REQUEST_SOURCES[r.source].type;
+  // Only campaigns of the form's own type: a request never goes on a campaign of the other type.
+  return findDuplicates({ name: r.name, artist: r.artist, song: songFromName(r.name), type }, campaigns).filter(
+    (c) => campaignType(c) === type,
+  );
 }
 
 export const songFromName = (name: string) => name.match(/["'“‘]([^"'”’]{2,60})["'”’]/)?.[1]?.trim();
@@ -332,6 +336,7 @@ export async function acceptAsNewCampaign(
   // The Campaigns table may have no Type field, so the hub keeps the type too: seeding requests land on the
   // Content Seeding tab even when "seeding" isn't in the name.
   await saveCampaignType(rec.id, REQUEST_SOURCES[request.source].type);
+  await saveFormTypes({ [rec.id]: REQUEST_SOURCES[request.source].type });
   const contactsSaved = await saveContacts(rec.id, contactsText(request));
   await writeHub(request, { [HUB_FIELDS.status]: "Accepted", [HUB_FIELDS.campaign]: [rec.id] }, opts.auto);
   return { campaignId: rec.id, contactsSaved };
@@ -354,6 +359,20 @@ export async function importNewRequests(opts: { force?: boolean } = {}): Promise
   });
 
   const [{ requests }, campaigns, savedTypes] = await Promise.all([getRequests({ fresh: true }), getCampaigns({ fresh: true }), getSavedTypes()]);
+
+  // Lock every campaign that came from a form to that form's type (backfills campaigns made before the lock).
+  // A campaign that somehow has requests from both forms is left for the team to sort out.
+  const fromForms = new Map<string, Set<CampaignType>>();
+  for (const r of requests.filter((x) => x.hubStatus === "Accepted")) {
+    for (const id of r.hubCampaignIds) fromForms.set(id, (fromForms.get(id) ?? new Set()).add(REQUEST_SOURCES[r.source].type));
+  }
+  await saveFormTypes(
+    Object.fromEntries(
+      [...fromForms]
+        .filter(([id, types]) => types.size === 1 && campaigns.find((c) => c.id === id)?.formType !== [...types][0])
+        .map(([id, types]) => [id, [...types][0]]),
+    ),
+  );
 
   // Campaigns made from a request before the hub kept types: give them their form's type (Influencer form →
   // Influencer tab, Content Seeding form → Content Seeding tab), unless Airtable or the team already set one.
@@ -391,6 +410,13 @@ export async function acceptIntoCampaign(
 ): Promise<{ contactsSaved: boolean; filled: string[] }> {
   const campaign = await getCampaign(campaignId);
   if (!campaign) throw new RequestSetupError("That campaign doesn't exist any more.");
+  // Content Seeding requests only go on Content Seeding campaigns, Influencer requests only on Influencer ones.
+  const formType = REQUEST_SOURCES[request.source].type;
+  if (campaignType(campaign) !== formType) {
+    throw new RequestSetupError(
+      `This is a ${formType} request, and “${campaign.name}” is a ${campaignType(campaign)} campaign. Add it to a ${formType} campaign, or create one.`,
+    );
+  }
   const brief = briefText(request).slice(0, 10_000);
   const song = songFromName(request.name);
   const blanks: [string, string, unknown][] = [
@@ -415,7 +441,8 @@ export async function acceptIntoCampaign(
       if (t >= 0) fill.splice(t, 1);
     }
   }
-  if (!campaign.type) await saveCampaignType(campaignId, REQUEST_SOURCES[request.source].type);
+  if (!campaign.type) await saveCampaignType(campaignId, formType);
+  await saveFormTypes({ [campaignId]: formType });
   const contactsSaved = await saveContacts(campaignId, contactsText(request));
   await writeHub(request, {
     [HUB_FIELDS.status]: "Accepted",

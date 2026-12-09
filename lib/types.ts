@@ -55,6 +55,8 @@ export interface Campaign {
   updatedAt?: string;
   /** From the Type field. Empty when it isn't set (or the field doesn't exist yet); see campaignType(). */
   type?: CampaignType;
+  /** Set when the campaign came from a request form: its type is that form's and can't be changed. */
+  formType?: CampaignType;
   /** Partner names and emails from the request form. Team only: stripped from partner pages. */
   partnerContacts?: string;
 }
