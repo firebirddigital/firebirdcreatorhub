@@ -223,7 +223,9 @@ export async function getPosts(opts: { fresh?: boolean } = {}): Promise<Post[]> 
       if (!url) return undefined;
       const platformField = str(r.fields[PF.platform])?.toLowerCase();
       const platform: Platform | undefined =
-        platformField === "instagram" || platformField === "tiktok" ? platformField : detectPlatform(url);
+        platformField === "instagram" || platformField === "tiktok" || platformField === "youtube"
+          ? platformField
+          : detectPlatform(url);
       if (!platform) return undefined;
       return {
         id: r.id,

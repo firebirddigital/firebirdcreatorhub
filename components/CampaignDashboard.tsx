@@ -180,7 +180,7 @@ export function LiveBody({
                   <div className="min-w-0 flex-1">
                     <p className="font-bold truncate">{c.creator?.name ?? "Unassigned"}</p>
                     <p className="text-xs text-secondary">
-                      {c.platforms.map((p) => PLATFORM_LABEL[p]).join(" and ")}, {c.posts}{" "}
+                      {new Intl.ListFormat("en", { type: "conjunction" }).format(c.platforms.map((p) => PLATFORM_LABEL[p]))}, {c.posts}{" "}
                       {c.posts === 1 ? "post" : "posts"}
                     </p>
                     {c.creator?.avgViews || c.creator?.engagementRate !== undefined ? (

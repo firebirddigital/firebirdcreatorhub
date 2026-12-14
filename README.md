@@ -182,6 +182,7 @@ Copy `.env.example` to `.env.local` and fill it in:
 | `AIRTABLE_TOKEN` | Airtable personal access token |
 | `AIRTABLE_BASE_ID` | Base ID, starts with `app` |
 | `APIFY_TOKEN` | Apify API token |
+| `YOUTUBE_API_KEY` | Google Cloud API key with YouTube Data API v3 enabled. Pulls YouTube Shorts stats (free, 10,000 units a day; each refresh uses 1 unit per 50 videos) |
 | `TEAM_PASSWORD` | The shared team password. Leave blank only for local testing. |
 | `AUTH_SECRET` | Any long random string. Changing it signs everyone out and kills every share link. |
 | `CRON_SECRET` | Any long random string. The Render cron jobs send it to the daily refresh. |

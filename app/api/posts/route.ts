@@ -8,7 +8,7 @@ import { detectPlatform, postKey, PLATFORM_LABEL } from "@/lib/social";
 
 export const maxDuration = 300;
 
-const MAX_LINKS = 50;
+const MAX_LINKS = 100;
 
 type Skipped = { url: string; reason: "duplicate" | "unsupported" };
 
@@ -28,11 +28,8 @@ export async function POST(req: Request) {
   if (!urls.length || !body.campaignId) {
     return NextResponse.json({ error: "Paste a post link." }, { status: 400 });
   }
-  if (urls.length > MAX_LINKS) {
-    return NextResponse.json({ error: `Add up to ${MAX_LINKS} links at a time.` }, { status: 400 });
-  }
 
-  // Skip links already on this campaign, repeats within the paste, and anything that isn't Instagram or TikTok.
+  // Skip links already on this campaign, repeats within the paste, and anything that isn't Instagram, TikTok or YouTube.
   const existing = await getPosts({ fresh: true });
   const seen = new Set(existing.filter((p) => p.campaignId === body.campaignId).map((p) => postKey(p.url)));
   const skipped: Skipped[] = [];
@@ -52,34 +49,52 @@ export async function POST(req: Request) {
     toAdd.push({ url, platform });
   }
 
+  // Only new links count toward the cap, so re-pasting a whole export with old posts in it still works.
+  if (toAdd.length > MAX_LINKS) {
+    return NextResponse.json(
+      { error: `That's ${toAdd.length} new links. Add up to ${MAX_LINKS} at a time.` },
+      { status: 400 },
+    );
+  }
+
   if (!toAdd.length) {
     const error =
       urls.length === 1
         ? skipped[0].reason === "duplicate"
           ? "That post is already on this campaign."
-          : "Only Instagram and TikTok links work for now."
-        : "None of those links could be added: they're already on this campaign or aren't Instagram or TikTok links.";
+          : "Only Instagram, TikTok and YouTube links work for now."
+        : "None of those links could be added: they're already on this campaign or aren't Instagram, TikTok or YouTube links.";
     return NextResponse.json({ error, skipped }, { status: skipped.every((s) => s.reason === "duplicate") ? 409 : 400 });
   }
 
-  const records = await createRecords(
-    TABLES.posts,
-    toAdd.map(({ url, platform }) => ({
-      fields: {
-        [PF.url]: url,
-        [PF.platform]: PLATFORM_LABEL[platform],
-        [PF.campaign]: [body.campaignId],
-        ...(body.creatorId ? { [PF.creator]: [body.creatorId] } : {}),
-        [PF.postedAt]: body.postedAt || new Date().toISOString().slice(0, 10),
-        [PF.status]: "Live",
-      },
-    })),
-  );
+  let records: Awaited<ReturnType<typeof createRecords>>;
+  try {
+    records = await createRecords(
+      TABLES.posts,
+      toAdd.map(({ url, platform }) => ({
+        fields: {
+          [PF.url]: url,
+          [PF.platform]: PLATFORM_LABEL[platform],
+          [PF.campaign]: [body.campaignId],
+          ...(body.creatorId ? { [PF.creator]: [body.creatorId] } : {}),
+          [PF.postedAt]: body.postedAt || new Date().toISOString().slice(0, 10),
+          [PF.status]: "Live",
+        },
+      })),
+    );
+  } catch (err) {
+    // Say why instead of a bare "try again", so a failed add can be traced.
+    console.error("Adding posts failed:", err);
+    const detail = err instanceof Error ? err.message.replace(/^Airtable Posts write failed /, "") : String(err);
+    return NextResponse.json({ error: `Airtable didn't save the post: ${detail.slice(0, 300)}` }, { status: 502 });
+  }
 
   let note: string | undefined;
   try {
     const result = await refreshStats({ postIds: records.map((r) => r.id) });
-    if (result.errors.length) note = "Stats will fill in on the next refresh.";
+    if (result.errors.some((e) => e.includes("YOUTUBE_API_KEY")))
+      note = "YouTube stats will show once the YouTube API key is added to the hub's settings.";
+    else if (result.errors.length) note = "Stats will fill in on the next refresh.";
     else if (result.missed.length) {
       note =
         records.length === 1

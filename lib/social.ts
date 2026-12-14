@@ -4,7 +4,22 @@ export function detectPlatform(url: string): Platform | undefined {
   const u = url.toLowerCase();
   if (u.includes("instagram.com") || u.includes("instagr.am")) return "instagram";
   if (u.includes("tiktok.com")) return "tiktok";
+  if (youtubeId(url)) return "youtube";
   return undefined;
+}
+
+/**
+ * YouTube video ID from a Shorts, watch, youtu.be or embed link, e.g.
+ * youtube.com/shorts/abc123DEF45 → "abc123DEF45". Channel links return undefined.
+ */
+export function youtubeId(url: string): string | undefined {
+  const u = url.trim();
+  if (!/(^|\/\/|\.)(youtube\.com|youtu\.be|youtube-nocookie\.com)\//i.test(u)) return undefined;
+  return (
+    u.match(/youtu\.be\/([A-Za-z0-9_-]{11})/i)?.[1] ??
+    u.match(/\/(?:shorts|embed|live|v)\/([A-Za-z0-9_-]{11})/i)?.[1] ??
+    u.match(/[?&]v=([A-Za-z0-9_-]{11})/)?.[1]
+  );
 }
 
 /** Instagram shortcode, e.g. instagram.com/reel/DdotQALCHZz → "DdotQALCHZz" */
@@ -20,7 +35,14 @@ export function tiktokId(url: string): string | undefined {
 /** A stable key used to match scraper results back to posts. */
 export function postKey(url: string): string {
   const platform = detectPlatform(url);
-  const id = platform === "instagram" ? instagramCode(url) : platform === "tiktok" ? tiktokId(url) : undefined;
+  const id =
+    platform === "instagram"
+      ? instagramCode(url)
+      : platform === "tiktok"
+        ? tiktokId(url)
+        : platform === "youtube"
+          ? youtubeId(url)
+          : undefined;
   return id ? `${platform}:${id}` : `url:${normalizeUrl(url)}`;
 }
 
@@ -45,6 +67,10 @@ export function embedUrl(url: string): string | undefined {
   if (platform === "tiktok") {
     const id = tiktokId(url);
     return id ? `https://www.tiktok.com/embed/v2/${id}` : undefined;
+  }
+  if (platform === "youtube") {
+    const id = youtubeId(url);
+    return id ? `https://www.youtube-nocookie.com/embed/${id}?playsinline=1&rel=0` : undefined;
   }
   return undefined;
 }
@@ -84,4 +110,5 @@ export function handleFromUrl(url: string): string | undefined {
 export const PLATFORM_LABEL: Record<Platform, string> = {
   instagram: "Instagram",
   tiktok: "TikTok",
+  youtube: "YouTube",
 };

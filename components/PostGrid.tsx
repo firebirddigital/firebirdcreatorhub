@@ -52,7 +52,10 @@ export function PostGrid({
     all: posts.length,
     instagram: posts.filter((p) => p.platform === "instagram").length,
     tiktok: posts.filter((p) => p.platform === "tiktok").length,
+    youtube: posts.filter((p) => p.platform === "youtube").length,
   };
+  // YouTube only gets a tab once a campaign has a YouTube post, so TikTok/Instagram-only campaigns look the same as before.
+  const tabs = (["all", "tiktok", "instagram", "youtube"] as const).filter((k) => k !== "youtube" || counts.youtube > 0);
 
   if (!posts.length) {
     return (
@@ -67,7 +70,7 @@ export function PostGrid({
     <div>
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div role="group" aria-label="Filter by platform" className="seg">
-          {(["all", "tiktok", "instagram"] as const).map((key) => (
+          {tabs.map((key) => (
             <button
               key={key}
               onClick={() => setPlatform(key)}
@@ -133,7 +136,8 @@ function PostCard({
   showCurrentCpm: boolean;
 }) {
   const src = sample ? undefined : embedUrl(post.url);
-  const handle = post.platform === "instagram" ? post.creator?.instagram : post.creator?.tiktok;
+  const handle =
+    post.platform === "instagram" ? post.creator?.instagram : post.platform === "tiktok" ? post.creator?.tiktok : undefined;
 
   return (
     <article>

@@ -27,7 +27,8 @@ export function money(n: number, digits = 0): string {
 export function shortDate(iso?: string): string {
   if (!iso) return "";
   const d = new Date(iso.length === 10 ? `${iso}T12:00:00` : iso);
-  return d.toLocaleDateString("en-US", { month: "short", day: "numeric" });
+  // A fixed time zone, so Render's server (UTC) and the browser print the same day. A mismatch breaks the page's hydration.
+  return d.toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "America/Chicago" });
 }
 
 export function dateRange(start?: string, end?: string): string {

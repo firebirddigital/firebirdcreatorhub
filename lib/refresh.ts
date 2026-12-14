@@ -10,6 +10,7 @@ import {
 import { getCreators, getPosts } from "./data";
 import { addCreatorsToCampaign } from "./roster";
 import { postKey } from "./social";
+import { fetchYouTubeStats } from "./youtube";
 
 export interface RefreshResult {
   checked: number;
@@ -44,12 +45,19 @@ export async function refreshStats(opts: { campaignId?: string; postIds?: string
   const results = new Map<string, PostResult>();
   const igUrls = posts.filter((p) => p.platform === "instagram").map((p) => p.url);
   const ttUrls = posts.filter((p) => p.platform === "tiktok").map((p) => p.url);
+  const ytUrls = posts.filter((p) => p.platform === "youtube").map((p) => p.url);
 
-  const [ig, tt] = await Promise.allSettled([fetchInstagramStats(igUrls), fetchTikTokStats(ttUrls)]);
+  const [ig, tt, yt] = await Promise.allSettled([
+    fetchInstagramStats(igUrls),
+    fetchTikTokStats(ttUrls),
+    fetchYouTubeStats(ytUrls),
+  ]);
   if (ig.status === "fulfilled") ig.value.forEach((v, k) => results.set(k, v));
   else errors.push(`Instagram: ${ig.reason instanceof Error ? ig.reason.message : ig.reason}`);
   if (tt.status === "fulfilled") tt.value.forEach((v, k) => results.set(k, v));
   else errors.push(`TikTok: ${tt.reason instanceof Error ? tt.reason.message : tt.reason}`);
+  if (yt.status === "fulfilled") yt.value.forEach((v, k) => results.set(k, v));
+  else errors.push(`YouTube: ${yt.reason instanceof Error ? yt.reason.message : yt.reason}`);
 
   // ---- Match post authors to creators ----
   const creators = await getCreators({ fresh: true });
@@ -97,7 +105,8 @@ export async function refreshStats(opts: { campaignId?: string; postIds?: string
   for (const p of posts) {
     const platformFailed =
       (p.platform === "instagram" && ig.status === "rejected") ||
-      (p.platform === "tiktok" && tt.status === "rejected");
+      (p.platform === "tiktok" && tt.status === "rejected") ||
+      (p.platform === "youtube" && yt.status === "rejected");
     if (platformFailed) continue;
 
     const r = results.get(postKey(p.url));

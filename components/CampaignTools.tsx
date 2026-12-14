@@ -7,7 +7,7 @@ import type { Creator } from "@/lib/types";
 
 /** Pull every link out of pasted text: one per line, comma-separated, or mixed in with other words. */
 function extractLinks(text: string): string[] {
-  const found = text.match(/(?:https?:\/\/|www\.|(?:[\w-]+\.)?(?:instagram\.com|instagr\.am|tiktok\.com)\/)[^\s,;<>"']+/gi) ?? [];
+  const found = text.match(/(?:https?:\/\/|www\.|(?:[\w-]+\.)?(?:instagram\.com|instagr\.am|tiktok\.com|youtube\.com|youtu\.be)\/)[^\s,;<>"']+/gi) ?? [];
   const links = found.map((l) => l.replace(/[).\]]+$/, "")).map((l) => (/^https?:\/\//i.test(l) ? l : `https://${l}`));
   return [...new Set(links)];
 }
@@ -37,7 +37,7 @@ export function CampaignTools({
   async function addPost(e: React.FormEvent) {
     e.preventDefault();
     if (!links.length) {
-      setMessage({ text: "Paste at least one Instagram or TikTok link.", error: true, at: "box" });
+      setMessage({ text: "Paste at least one Instagram, TikTok or YouTube link.", error: true, at: "box" });
       return;
     }
     setAdding(true);
@@ -55,7 +55,15 @@ export function CampaignTools({
     };
     setAdding(false);
     if (!res.ok) {
-      setMessage({ text: data.error ?? "Couldn't add those links. Try again.", error: true, at: "box" });
+      setMessage({
+        text:
+          data.error ??
+          (res.status === 401
+            ? "You've been signed out. Reload the page, sign in and paste the links again."
+            : `Couldn't add those links (error ${res.status}). Try again.`),
+        error: true,
+        at: "box",
+      });
       return;
     }
     const added = data.added ?? 1;
@@ -63,7 +71,7 @@ export function CampaignTools({
     const other = data.skipped?.filter((s) => s.reason === "unsupported").length ?? 0;
     const skippedText = [
       dupes ? `${dupes} already on this campaign` : "",
-      other ? `${other} not Instagram or TikTok` : "",
+      other ? `${other} not Instagram, TikTok or YouTube` : "",
     ].filter(Boolean).join(", ");
     const lead = added === 1 ? "Post added with its latest stats." : `${added} posts added with their latest stats.`;
     setUrl("");
@@ -121,7 +129,7 @@ export function CampaignTools({
           <textarea
             required
             rows={Math.min(Math.max(links.length, 1), 6)}
-            placeholder="Paste Instagram or TikTok links, one per line"
+            placeholder="Paste Instagram, TikTok or YouTube Shorts links, one per line"
             value={url}
             onChange={(e) => setUrl(e.target.value)}
             disabled={sample}
