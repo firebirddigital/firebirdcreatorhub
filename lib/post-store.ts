@@ -204,3 +204,28 @@ export async function addSnapshots(input: Omit<Snapshot, "id">[]): Promise<void>
     }
   });
 }
+
+// ---------- Restore ----------
+
+/**
+ * Replaces the whole store with a backup (posts plus every snapshot). Used to put the data back after the
+ * server's disk was wiped. Snapshots are regrouped by campaign. Returns what was written.
+ */
+export async function restorePostStore(posts: Post[], snapshots: Snapshot[]): Promise<{ posts: number; snapshots: number }> {
+  return serial(async () => {
+    const byKey = new Map<string, Snapshot[]>();
+    for (const s of snapshots) {
+      const key = snapshotsKey(s.campaignId);
+      byKey.set(key, [...(byKey.get(key) ?? []), s]);
+    }
+    for (const [key, list] of byKey) {
+      await writeJson(key, list.sort((a, b) => a.capturedAt.localeCompare(b.capturedAt)));
+    }
+    await writeJson(POSTS_KEY, posts);
+    await writeJson(META_KEY, {
+      migratedAt: new Date().toISOString(),
+      copied: { posts: posts.length, snapshots: snapshots.length },
+    } satisfies PostStoreMeta);
+    return { posts: posts.length, snapshots: snapshots.length };
+  });
+}
