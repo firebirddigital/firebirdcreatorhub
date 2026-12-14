@@ -1,16 +1,23 @@
 import { NextResponse } from "next/server";
 import { revalidateTag } from "next/cache";
-import { createRecords } from "@/lib/airtable";
-import { POST_FIELDS as PF, TABLES, isSampleMode } from "@/lib/config";
+import { isSampleMode } from "@/lib/config";
 import { getPosts } from "@/lib/data";
 import { refreshStats } from "@/lib/refresh";
-import { detectPlatform, postKey, PLATFORM_LABEL } from "@/lib/social";
+import { addPosts, listPosts, postStoreMeta } from "@/lib/post-store";
+import { detectPlatform, postKey } from "@/lib/social";
 
 export const maxDuration = 300;
 
 const MAX_LINKS = 100;
 
 type Skipped = { url: string; reason: "duplicate" | "unsupported" };
+
+// Team only (middleware). Where posts are kept: when the one-time copy from Airtable ran and what's stored now.
+export async function GET() {
+  if (isSampleMode()) return NextResponse.json({ sample: true });
+  const posts = await listPosts();
+  return NextResponse.json({ store: "hub disk", ...(await postStoreMeta()), posts: posts.length });
+}
 
 // Adds one or more live post links to a campaign, then pulls their first stats straight away.
 export async function POST(req: Request) {
@@ -67,26 +74,21 @@ export async function POST(req: Request) {
     return NextResponse.json({ error, skipped }, { status: skipped.every((s) => s.reason === "duplicate") ? 409 : 400 });
   }
 
-  let records: Awaited<ReturnType<typeof createRecords>>;
+  let records: { id: string }[];
   try {
-    records = await createRecords(
-      TABLES.posts,
+    records = await addPosts(
       toAdd.map(({ url, platform }) => ({
-        fields: {
-          [PF.url]: url,
-          [PF.platform]: PLATFORM_LABEL[platform],
-          [PF.campaign]: [body.campaignId],
-          ...(body.creatorId ? { [PF.creator]: [body.creatorId] } : {}),
-          [PF.postedAt]: body.postedAt || new Date().toISOString().slice(0, 10),
-          [PF.status]: "Live",
-        },
+        url,
+        platform,
+        campaignId: body.campaignId,
+        creatorId: body.creatorId || undefined,
+        postedAt: body.postedAt || new Date().toISOString().slice(0, 10),
       })),
     );
   } catch (err) {
     // Say why instead of a bare "try again", so a failed add can be traced.
     console.error("Adding posts failed:", err);
-    const detail = err instanceof Error ? err.message.replace(/^Airtable Posts write failed /, "") : String(err);
-    return NextResponse.json({ error: `Airtable didn't save the post: ${detail.slice(0, 300)}` }, { status: 502 });
+    return NextResponse.json({ error: `The hub couldn't save the post: ${err instanceof Error ? err.message.slice(0, 300) : err}` }, { status: 500 });
   }
 
   let note: string | undefined;

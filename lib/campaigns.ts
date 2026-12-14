@@ -1,7 +1,8 @@
 // Create and edit campaigns from the hub. Server-side only.
 import { createRecords, deleteRecords, updateRecords } from "./airtable";
-import { getAssignments, getDrafts, getPosts, getSnapshots } from "./data";
+import { getAssignments, getDrafts, getPosts } from "./data";
 import { removeCampaignFromFolders } from "./folders";
+import { removePosts } from "./post-store";
 import { saveCampaignType } from "./campaign-settings";
 import { CAMPAIGN_FIELDS as CF, TABLES } from "./config";
 import { CAMPAIGN_STATUSES, CAMPAIGN_TYPES, type CampaignStatus, type CampaignType, type Stage } from "./types";
@@ -103,22 +104,20 @@ export async function createCampaign(fields: Record<string, unknown>): Promise<{
 }
 
 /**
- * Deletes a campaign and everything that belongs to it in Airtable: its roster, drafts, live posts and
- * their stats history. Airtable keeps deleted records in the base's trash for a limited time.
+ * Deletes a campaign and everything that belongs to it: its roster and drafts (Airtable, which keeps deleted
+ * records in the base's trash for a limited time) and its live posts and stats history (the hub's own disk).
  */
 export async function deleteCampaign(id: string): Promise<{ assignments: number; drafts: number; posts: number; snapshots: number }> {
-  const [roster, drafts, posts, snapshots] = await Promise.all([
+  const [roster, drafts, posts] = await Promise.all([
     getAssignments(id, { fresh: true }),
     getDrafts(id, { fresh: true }),
     getPosts({ fresh: true }).then((all) => all.filter((p) => p.campaignId === id)),
-    getSnapshots(id),
   ]);
   // Children first, so a failure part-way never leaves records pointing at a campaign that's gone.
-  await deleteRecords(TABLES.snapshots, snapshots.map((s) => s.id));
-  await deleteRecords(TABLES.posts, posts.map((p) => p.id));
+  const { snapshots } = await removePosts(posts.map((p) => p.id));
   await deleteRecords(TABLES.drafts, drafts.map((d) => d.id));
   await deleteRecords(TABLES.assignments, roster.map((a) => a.id));
   await deleteRecords(TABLES.campaigns, [id]);
   await removeCampaignFromFolders(id);
-  return { assignments: roster.length, drafts: drafts.length, posts: posts.length, snapshots: snapshots.length };
+  return { assignments: roster.length, drafts: drafts.length, posts: posts.length, snapshots };
 }
