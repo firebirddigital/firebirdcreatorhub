@@ -76,6 +76,8 @@ export async function refreshStats(opts: { campaignId?: string; postIds?: string
   let creatorsCreated = 0;
   if (newAuthors.size) {
     const authors = [...newAuthors.values()];
+    // If Airtable won't take new creators (say the base is at its record limit), still save the stats:
+    // those posts just stay unassigned until the next refresh can add their creators.
     const created = await createRecords(
       TABLES.creators,
       authors.map((a) => ({
@@ -88,7 +90,10 @@ export async function refreshStats(opts: { campaignId?: string; postIds?: string
           [CRF.notes]: "Added automatically from a campaign post. Add tags and rate.",
         },
       })),
-    );
+    ).catch((e) => {
+      errors.push(`New creators: ${e instanceof Error ? e.message : String(e)}`);
+      return [] as { id: string }[];
+    });
     created.forEach((rec, i) => creatorByHandle.set(authorKey(authors[i]), rec.id));
     creatorsCreated = created.length;
   }
