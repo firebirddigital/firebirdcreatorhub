@@ -96,8 +96,8 @@ export async function getCampaigns(opts: { fresh?: boolean } = {}): Promise<Camp
     createdAt: r.createdTime,
     updatedAt: latest(str(r.fields[CF.lastModified]), activity[r.id]),
     showRates: r.fields[CF.showRates] === true,
-    // A campaign from a request form is always that form's type.
-    type: formTypes[r.id] ?? CAMPAIGN_TYPES.find((t) => t.toLowerCase() === str(r.fields[CF.type])?.toLowerCase()) ?? savedTypes[r.id],
+    // The team's choice in Airtable wins; a campaign from a request form starts as that form's type.
+    type: CAMPAIGN_TYPES.find((t) => t.toLowerCase() === str(r.fields[CF.type])?.toLowerCase()) ?? formTypes[r.id] ?? savedTypes[r.id],
     formType: formTypes[r.id],
     partnerContacts: str(r.fields[CF.partnerContacts]),
   }))

@@ -16,13 +16,6 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
   if (!current) return NextResponse.json({ error: "Campaign not found." }, { status: 404 });
 
   const input = (await req.json().catch(() => ({}))) as Record<string, unknown>;
-  // A campaign from a request form keeps that form's type.
-  if (current.formType && "type" in input && input.type !== current.formType) {
-    return NextResponse.json(
-      { error: `This campaign came from the ${current.formType} request form, so it stays ${current.formType}.` },
-      { status: 400 },
-    );
-  }
   const { fields, error } = toFields(input);
   if (error) return NextResponse.json({ error }, { status: 400 });
   if (!Object.keys(fields).length) return NextResponse.json({ ok: true });
