@@ -2,14 +2,14 @@ import { createRecords, updateRecords } from "./airtable";
 import { fetchInstagramStats, fetchTikTokStats, type PostAuthor, type PostResult } from "./apify";
 import {
   CREATOR_FIELDS as CRF,
+  POST_FIELDS as PF,
+  SNAPSHOT_FIELDS as SF,
   TABLES,
   isSampleMode,
 } from "./config";
 import { getCreators, getPosts } from "./data";
 import { addCreatorsToCampaign } from "./roster";
-import { addSnapshots, updatePosts, type PostPatch } from "./post-store";
 import { postKey } from "./social";
-import type { Snapshot, Stats } from "./types";
 import { fetchYouTubeStats } from "./youtube";
 
 export interface RefreshResult {
@@ -100,8 +100,8 @@ export async function refreshStats(opts: { campaignId?: string; postIds?: string
 
   // ---- Write stats, creator links and snapshots ----
   const now = new Date().toISOString();
-  const postUpdates: { id: string; patch: PostPatch }[] = [];
-  const snapshots: Omit<Snapshot, "id">[] = [];
+  const postUpdates: { id: string; fields: Record<string, unknown> }[] = [];
+  const snapshots: { fields: Record<string, unknown> }[] = [];
   const followerUpdates = new Map<string, Record<string, unknown>>();
   const campaignAdds = new Map<string, Set<string>>();
   const missed: string[] = [];
@@ -117,25 +117,28 @@ export async function refreshStats(opts: { campaignId?: string; postIds?: string
     const r = results.get(postKey(p.url));
     if (!r) {
       missed.push(p.url);
-      postUpdates.push({ id: p.id, patch: { refreshNote: "No stats returned. Check the link is public and correct." } });
+      postUpdates.push({
+        id: p.id,
+        fields: { [PF.refreshNote]: "No stats returned. Check the link is public and correct." },
+      });
       continue;
     }
 
-    const fields: PostPatch & Stats = {
+    const fields: Record<string, unknown> = {
       // Counts only go up on live posts; ignore a scraper glitch that reports zero.
-      views: r.views || p.views,
-      likes: r.likes || p.likes,
-      comments: r.comments || p.comments,
-      shares: r.shares || p.shares,
-      lastRefreshed: now,
-      refreshNote: undefined,
+      [PF.views]: r.views || p.views,
+      [PF.likes]: r.likes || p.likes,
+      [PF.comments]: r.comments || p.comments,
+      [PF.shares]: r.shares || p.shares,
+      [PF.lastRefreshed]: now,
+      [PF.refreshNote]: "",
     };
 
     let creatorId = p.creatorId;
     if (!creatorId && r.author) {
       creatorId = creatorByHandle.get(authorKey(r.author));
       if (creatorId) {
-        fields.creatorId = creatorId;
+        fields[PF.creator] = [creatorId];
         creatorsMatched++;
       }
     }
@@ -149,21 +152,22 @@ export async function refreshStats(opts: { campaignId?: string; postIds?: string
       campaignAdds.set(p.campaignId, (campaignAdds.get(p.campaignId) ?? new Set()).add(creatorId));
     }
 
-    postUpdates.push({ id: p.id, patch: fields });
+    postUpdates.push({ id: p.id, fields });
     snapshots.push({
-      postId: p.id,
-      campaignId: p.campaignId,
-      capturedAt: now,
-      views: fields.views,
-      likes: fields.likes,
-      comments: fields.comments,
-      shares: fields.shares,
+      fields: {
+        [SF.post]: [p.id],
+        ...(p.campaignId ? { [SF.campaign]: [p.campaignId], [SF.campaignRecordId]: p.campaignId } : {}),
+        [SF.capturedAt]: now,
+        [SF.views]: fields[PF.views],
+        [SF.likes]: fields[PF.likes],
+        [SF.comments]: fields[PF.comments],
+        [SF.shares]: fields[PF.shares],
+      },
     });
   }
 
-  // Posts and their history live on the hub's disk (lib/post-store), not in Airtable.
-  await updatePosts(postUpdates);
-  await addSnapshots(snapshots);
+  if (postUpdates.length) await updateRecords(TABLES.posts, postUpdates);
+  if (snapshots.length) await createRecords(TABLES.snapshots, snapshots);
 
   // Keep follower counts current; failures here shouldn't fail the refresh
   try {

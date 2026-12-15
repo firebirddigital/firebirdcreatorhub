@@ -4,9 +4,12 @@ import {
   CAMPAIGN_FIELDS as CF,
   DRAFT_FIELDS as DF,
   CREATOR_FIELDS as CRF,
+  POST_FIELDS as PF,
+  SNAPSHOT_FIELDS as SF,
   TABLES,
   isSampleMode,
 } from "./config";
+import { detectPlatform } from "./social";
 import { expectedCpm } from "./format";
 import { CAMPAIGN_TYPES, isSeeding, parseAssignmentStatus, parseCampaignStatus, parsePlatforms, parseRateCard } from "./types";
 import {
@@ -20,7 +23,6 @@ import {
 import { getCampaignSettings, getFormTypes, getSavedTypes } from "./campaign-settings";
 import { getEngagement } from "./creator-engagement";
 import { getCampaignActivity } from "./campaign-activity";
-import { listPosts, listSnapshots } from "./post-store";
 import type {
   TrackRecord,
   Benchmark,
@@ -212,17 +214,58 @@ export async function getCampaign(id: string): Promise<Campaign | undefined> {
   return (await getCampaigns()).find((c) => c.id === id);
 }
 
-export async function getPosts(_opts: { fresh?: boolean } = {}): Promise<Post[]> {
+export async function getPosts(opts: { fresh?: boolean } = {}): Promise<Post[]> {
   if (isSampleMode()) return samplePosts;
-  // Posts live on the hub's own disk (lib/post-store), not in Airtable.
-  return listPosts();
+  const rows = await listAll(TABLES.posts, {}, opts);
+  return rows
+    .map((r): Post | undefined => {
+      const url = str(r.fields[PF.url]);
+      if (!url) return undefined;
+      const platformField = str(r.fields[PF.platform])?.toLowerCase();
+      const platform: Platform | undefined =
+        platformField === "instagram" || platformField === "tiktok" || platformField === "youtube"
+          ? platformField
+          : detectPlatform(url);
+      if (!platform) return undefined;
+      return {
+        id: r.id,
+        url,
+        platform,
+        creatorId: ids(r.fields[PF.creator])[0],
+        campaignId: ids(r.fields[PF.campaign])[0],
+        postedAt: str(r.fields[PF.postedAt]),
+        views: num(r.fields[PF.views]),
+        likes: num(r.fields[PF.likes]),
+        comments: num(r.fields[PF.comments]),
+        shares: num(r.fields[PF.shares]),
+        lastRefreshed: str(r.fields[PF.lastRefreshed]),
+        refreshNote: str(r.fields[PF.refreshNote]),
+        status: str(r.fields[PF.status]) === "Removed" ? "Removed" : "Live",
+      };
+    })
+    .filter((p): p is Post => Boolean(p));
 }
 
 export async function getSnapshots(campaignId: string): Promise<Snapshot[]> {
   if (isSampleMode()) return sampleSnapshots.filter((s) => s.campaignId === campaignId);
-  return (await listSnapshots(campaignId))
-    .filter((s) => s.postId)
-    .sort((a, b) => a.capturedAt.localeCompare(b.capturedAt));
+  // Linked-record formulas compare by primary field, so we filter on a plain-text copy of the ID.
+  const rows = await listAll(TABLES.snapshots, {
+    filterByFormula: `{${SF.campaignRecordId}}='${campaignId.replace(/'/g, "")}'`,
+    "sort[0][field]": SF.capturedAt,
+    "sort[0][direction]": "asc",
+  });
+  return rows
+    .map((r) => ({
+      id: r.id,
+      postId: ids(r.fields[SF.post])[0] ?? "",
+      campaignId: ids(r.fields[SF.campaign])[0],
+      capturedAt: str(r.fields[SF.capturedAt]) ?? r.createdTime,
+      views: num(r.fields[SF.views]),
+      likes: num(r.fields[SF.likes]),
+      comments: num(r.fields[SF.comments]),
+      shares: num(r.fields[SF.shares]),
+    }))
+    .filter((s) => s.campaignId === campaignId && s.postId);
 }
 
 // ---------- Campaign dashboard ----------
